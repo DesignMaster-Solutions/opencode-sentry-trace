@@ -49,7 +49,8 @@ b.k{color:var(--yes)}
 <p style="margin-top:28px"><a href="https://github.com/DesignMaster-Solutions/opencode-sentry-trace">Code, plugin and exporter</a></p>
 </main>
 <script type="module">
-import { literals, plain } from "./plugin/plain-spelling.js"
+import { PlainSpelling } from "./plugin/plain-spelling.js"
+const { literals, plain } = PlainSpelling
 const $ = (id) => document.getElementById(id)
 const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text, className: cls ?? "" })
 const demo = literals({ "*": "deny", "sh check.sh 1": "allow" })

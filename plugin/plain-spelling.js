@@ -10,13 +10,13 @@ const TAIL = [
 ]
 
 /** Literal commands the policy allows: last match wins in OpenCode, and patterns with * are skipped. */
-export function literals(bash) {
+function literals(bash) {
   if (!bash || typeof bash !== "object") return new Set()
   return new Set(Object.entries(bash).filter(([k, v]) => v === "allow" && !/[*?]/.test(k)).map(([k]) => k))
 }
 
 /** The allowed command this one wraps, or null. */
-export function plain(command, allowed, directory) {
+function plain(command, allowed, directory) {
   let rest = command.trim()
   const cd = rest.match(/^cd\s+("?)([^\s"&;|$`]+)\1\s*&&\s*/)
   if (cd && cd[2].replace(/\/$/, "") === directory.replace(/\/$/, "")) rest = rest.slice(cd[0].length)
@@ -43,3 +43,6 @@ export const PlainSpelling = async ({ client, directory }) => {
     },
   }
 }
+
+// OpenCode calls every export of a plugin file as a plugin, so the helpers travel on the one export.
+Object.assign(PlainSpelling, { literals, plain })

@@ -2,7 +2,7 @@
 // Shows that the policy denies it without the plugin and runs it with the plugin. usage: node test/live.mjs
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs"
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -44,6 +44,9 @@ async function run(withPlugin) {
     cwd: job, timeout: 90_000, env: { ...process.env, PWD: job, HOME: join(root, "home"), OPENCODE_CONFIG: config } })
   child.child.stdin.end()
   await child.finally(() => server.close())
+  const logs = join(root, "home/.local/share/opencode/log")
+  const log = readdirSync(logs).map((f) => readFileSync(join(logs, f), "utf8")).join("")
+  assert.doesNotMatch(log, /failed to load plugin/)
   return toolResult
 }
 

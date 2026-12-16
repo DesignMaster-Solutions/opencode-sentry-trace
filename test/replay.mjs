@@ -1,6 +1,7 @@
 // Replays the shell calls the policy denied in the real runs (data/denied.json) through the plugin.
 import { readFileSync } from "node:fs"
-import { literals, plain } from "../plugin/plain-spelling.js"
+import { PlainSpelling } from "../plugin/plain-spelling.js"
+const { literals, plain } = PlainSpelling
 
 const rows = JSON.parse(readFileSync(new URL("../data/denied.json", import.meta.url)))
 const total = {}

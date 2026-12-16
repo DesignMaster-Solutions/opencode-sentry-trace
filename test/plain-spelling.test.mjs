@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { literals, plain } from "../plugin/plain-spelling.js"
+import { PlainSpelling } from "../plugin/plain-spelling.js"
+const { literals, plain } = PlainSpelling
 
 const allowed = literals({ "*": "deny", "sh check.sh 1": "allow", "git status --short": "allow", "git commit -m *": "allow" })
 const p = (c) => plain(c, allowed, "/job")
