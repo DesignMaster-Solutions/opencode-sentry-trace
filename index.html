@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>241 denied commands, replayed</title>
+<meta name="description" content="Replay 241 shell commands that a permission policy denied to real coding agents, and see which ones were an allowed command in different spelling.">
+<link rel="canonical" href="https://designmaster-solutions.github.io/opencode-sentry-trace/">
+<meta property="og:title" content="241 denied commands, replayed">
+<meta property="og:image" content="https://designmaster-solutions.github.io/opencode-sentry-trace/img/same-denied-command.png">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23b3261e'/><path d='M3 8h10' stroke='white' stroke-width='3'/></svg>">
+<style>
+:root{--ink:#1d2321;--soft:#5b6662;--line:#cfd8d4;--bg:#eef3f1;--no:#b3261e;--yes:#0b6b4f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Helvetica Neue",Arial,sans-serif}
+main{max-width:980px;margin:auto;padding:40px 20px 64px}
+h1{font-size:clamp(28px,5vw,46px);line-height:1.1;margin:0 0 14px;max-width:20ch}
+p{max-width:66ch;margin:0 0 16px}
+a{color:var(--yes)}
+code,input[type=text],td:first-child{font-family:Menlo,Consolas,monospace;font-size:14px}
+form{margin:28px 0;padding:18px 0;border-top:2px solid var(--ink);border-bottom:1px solid var(--line)}
+label{display:block;font-weight:600;margin-bottom:6px}
+input[type=text],select{width:100%;padding:11px;border:1px solid var(--soft);background:#fff;color:var(--ink);font-size:16px}
+select{width:auto;max-width:100%}
+:focus-visible{outline:3px solid var(--yes);outline-offset:2px}
+output{display:block;margin-top:10px;font-weight:600;min-height:1.5em}
+.no{color:var(--no)}.yes{color:var(--yes)}
+table{width:100%;border-collapse:collapse;margin-top:18px}
+th{text-align:left;font-size:14px;color:var(--soft)}
+th,td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{overflow-wrap:anywhere}
+th:nth-child(n+2),td:nth-child(n+2){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+s{color:var(--no);text-decoration-thickness:2px}
+b.k{color:var(--yes)}
+</style>
+</head>
+<body><main>
+<h1>The agent was allowed to run it. It spelled it wrong 39 times.</h1>
+<p>These are the 241 shell commands a permission policy denied to my coding agents across five runs, exported from the traces I sent to Sentry. The page runs the plugin's real code on each one. Struck out is the wrapping it removes. If what is left is not literally on the allowed list, the command stays denied.</p>
+<form onsubmit="return false">
+<label for="try">Try a spelling. Allowed here: <code>sh check.sh 1</code>, job folder <code>/job</code></label>
+<input id="try" type="text" autocomplete="off" spellcheck="false" value="cd /job &amp;&amp; sh check.sh 1 2&gt;&amp;1 | head -40">
+<output id="out" for="try"></output>
+</form>
+<label for="run">Run</label>
+<select id="run"></select>
+<p id="sum" aria-live="polite" style="margin-top:14px"></p>
+<table><thead><tr><th>Denied command</th><th>Times</th><th>Input tokens</th></tr></thead><tbody id="rows"></tbody></table>
+<p style="margin-top:28px"><a href="https://github.com/DesignMaster-Solutions/opencode-sentry-trace">Code, plugin and exporter</a></p>
+</main>
+<script type="module">
+import { literals, plain } from "./plugin/plain-spelling.js"
+const $ = (id) => document.getElementById(id)
+const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text, className: cls ?? "" })
+const demo = literals({ "*": "deny", "sh check.sh 1": "allow" })
+const attempt = () => {
+  const hit = plain($("try").value, demo, "/job")
+  $("out").textContent = hit ? `Runs as: ${hit}` : "Still denied"
+  $("out").className = hit ? "yes" : "no"
+}
+$("try").addEventListener("input", attempt)
+attempt()
+const rows = (await (await fetch("./data/denied.json")).json())
+  .map((r) => ({ ...r, hit: plain(r.command, literals(r.policy), "/job") }))
+for (const run of [...new Set(rows.map((r) => r.run))]) $("run").append(new Option(run, run))
+$("run").append(new Option("all five runs", ""))
+$("run").value = "exposure-5"
+const n = (x) => x.toLocaleString("en-US")
+function show() {
+  const mine = rows.filter((r) => !$("run").value || r.run === $("run").value)
+  const ok = mine.filter((r) => r.hit), tokens = (l) => l.reduce((a, r) => a + r.input_tokens, 0)
+  $("sum").textContent = `${mine.length} denied, ${ok.length} were an allowed command in other words. Those ${ok.length} requests carried ${n(tokens(ok))} of the ${n(tokens(mine))} input tokens.`
+  const groups = new Map()
+  for (const r of mine) {
+    const g = groups.get(r.command) ?? { ...r, times: 0, input_tokens: 0 }
+    g.times++; g.input_tokens += r.input_tokens; groups.set(r.command, g)
+  }
+  $("rows").replaceChildren(...[...groups.values()].sort((a, b) => b.times - a.times).slice(0, 40).map((g) => {
+    const tr = document.createElement("tr"), td = document.createElement("td"), text = g.command.slice(0, 220)
+    if (g.hit) {
+      const i = g.command.indexOf(g.hit)
+      td.append(el("s", g.command.slice(0, i)), el("b", g.hit, "k"), el("s", g.command.slice(i + g.hit.length)))
+    } else td.textContent = text + (g.command.length > 220 ? " …" : "")
+    tr.append(td, el("td", g.times), el("td", n(g.input_tokens)))
+    return tr
+  }))
+}
+$("run").addEventListener("change", show)
+show()
+</script>
+</body></html>
