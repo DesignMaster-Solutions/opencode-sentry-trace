@@ -51,6 +51,8 @@ async function run(withPlugin) {
 }
 
 const before = await run(false), after = await run(true)
+const { stdout: version } = await promisify(execFile)("opencode", ["--version"])
+console.log("opencode", version.trim())
 console.log("without plugin:", before.slice(0, 110))
 console.log("with plugin:   ", after)
 assert.match(before, /specified a rule/)

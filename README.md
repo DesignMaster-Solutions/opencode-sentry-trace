@@ -38,6 +38,6 @@ node test/replay.mjs                       # the 241 real denials
 node test/live.mjs                         # real OpenCode, scripted model, with and without the plugin
 ```
 
-Tested with OpenCode 1.18.30. `data/denied.json` comes from five runs of [dark-factory](https://github.com/DesignMaster-Solutions/dark-factory); `denied.py` wrote it and the parent folder names were then shortened.
+Tested with OpenCode 1.18.30 and 1.19.6, the latest release on December 17 (`node test/live.mjs` prints the version it ran: without the plugin the wrapped call is denied on both, with it the check runs). `data/denied.json` comes from five runs of [dark-factory](https://github.com/DesignMaster-Solutions/dark-factory); `denied.py` wrote it and the parent folder names were then shortened.
 
 MIT.
