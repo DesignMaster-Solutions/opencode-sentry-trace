@@ -9,10 +9,12 @@ const TAIL = [
   /\s*(?:;|&&)\s*echo\s+"[\w :=]*\$\?"\s*$/,
 ]
 
-/** Literal commands the policy allows: last match wins in OpenCode, and patterns with * are skipped. */
-function literals(bash) {
-  if (!bash || typeof bash !== "object") return new Set()
-  return new Set(Object.entries(bash).filter(([k, v]) => v === "allow" && !/[*?]/.test(k)).map(([k]) => k))
+/** Literal commands the policy allows, from V1 `permission.bash` or V2 `permissions`. Patterns are skipped. */
+function literals(policy) {
+  const rules = Array.isArray(policy)
+    ? policy.filter((r) => r.action === "shell").map((r) => [r.resource, r.effect])
+    : Object.entries(policy && typeof policy === "object" ? policy : {})
+  return new Set(rules.filter(([k, v]) => v === "allow" && !/[*?]/.test(k)).map(([k]) => k))
 }
 
 /** The allowed command this one wraps, or null. */
@@ -44,5 +46,19 @@ export const PlainSpelling = async ({ client, directory }) => {
   }
 }
 
-// OpenCode calls every export of a plugin file as a plugin, so the helpers travel on the one export.
+// V2 calls `setup`, V1 calls `server`. The rewrite happens before the permission check, so the policy still decides.
+const setup = async (ctx) => {
+  await ctx.tool.hook("execute.before", async (event) => {
+    const asked = event.input?.command
+    if (event.tool !== "shell" || typeof asked !== "string") return
+    const agent = await ctx.agent.get({ agentID: event.agent })
+    const command = plain(asked, literals((agent.data ?? agent).permissions), ctx.location.directory)
+    if (!command || command === asked) return
+    event.input = { ...event.input, command }
+    console.log(`plain-spelling: ${asked} -> ${command}`)
+  })
+}
+
+// Helpers for the tests and the demo page travel on the function: a V1 plugin file may only export plugins.
 Object.assign(PlainSpelling, { literals, plain })
+export default { id: "plain-spelling", server: PlainSpelling, setup }
