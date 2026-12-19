@@ -44,6 +44,14 @@ All 66 real denials the plugin rescues on V1 are still denied on V2 without it, 
 
 On 241 real denials it rescues 66. The other 175 asked for something the policy really forbids, such as listing the parent folder. One agent asked for that 46 times, and this plugin does nothing about it.
 
+## Where the 44% went
+
+Run 5 made 212 model requests. In 80 of them every tool call hit a policy denial. Those requests accounted for 9,618,114 of 21,675,109 input tokens (44.4%). Of those 9,618,114 tokens, 9,279,552 were cache reads (96.5%). The remaining 338,562 were 19.5% of the run's 1,739,813 input tokens outside cache reads. Pricing depends on the provider.
+
+Those 80 chat spans add up to 869.478 seconds. The original 944.160 seconds measured through message completion, including time after the first tool started. Summing spans measures cumulative time, so overlapping agents can count the same second twice.
+
+Run `python3 audit.py` on [the 1,515 anonymous requests](data/requests.csv). Each row represents one completed model step, even when it called several tools. The replay above counts individual shell calls. The audit includes all tools and excludes mixed outcomes from the denied group. To regenerate from local OpenCode snapshots, run `python3 audit.py run3.db run5.db run6.db run7.db run8.db > requests.csv`. The first column uses the filename stem.
+
 ## Check it
 
 ```sh
