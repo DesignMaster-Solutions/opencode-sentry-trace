@@ -42,6 +42,32 @@ def outcome(part):
     return "failed" if (state.get("metadata") or {}).get("exit") not in (None, 0) else "ok"
 
 
+def denied_command(parts):
+    """Only an unambiguous, completed, single-shell denial can extend a streak."""
+    tools = [p for p in parts if p["type"] == "tool"]
+    if len(tools) != 1 or tools[0]["tool"] != "bash":
+        return None
+    tool = tools[0]
+    if tool["state"].get("time", {}).get("end") and outcome(tool) == "denied":
+        return tool["state"]["input"].get("command")
+    return None
+
+
+def denial_streaks(steps):
+    """Compare the full commands locally, before truncation or path substitution."""
+    previous, count = None, 0
+    for _, parts in steps:
+        command = denied_command(parts)
+        if not command:
+            count = 0
+        elif command == previous:
+            count += 1
+        else:
+            count = 1
+        previous = command
+        yield count
+
+
 def turns(db):
     """Yield one dict per finished agent turn: agent, session, prompt, steps [(message, parts)]."""
     parts = collections.defaultdict(list)
@@ -87,7 +113,8 @@ def send(sdk, turn, run, root):
                                 source="custom", origin="manual", sampled=True,
                                 start_timestamp=at(steps[0][0]["time"]["created"])))
     denied = 0
-    for m, ps in steps:
+    streaks = list(denial_streaks(steps))
+    for (m, ps), streak in zip(steps, streaks):
         model, created, done = m["modelID"], m["time"]["created"], m["time"]["completed"]
         tools = [p for p in ps if p["type"] == "tool" and p["state"].get("time", {}).get("end")]
         # OpenCode closes the message after its tools; the model request ended when the first tool started.
@@ -98,6 +125,7 @@ def send(sdk, turn, run, root):
                   "arguments": clean(json.dumps(p["state"]["input"]), root)} for p in tools]
         put(chat, common | usage(m["tokens"]) | {
             "gen_ai.operation.name": "chat", "gen_ai.provider.name": m["providerID"],
+            "factory.denial_streak": streak,
             "gen_ai.request.model": model, "gen_ai.response.model": model,
             "gen_ai.response.finish_reasons": json.dumps([m.get("finish") or (m.get("error") or {}).get("name", "")]),
             "gen_ai.input.messages": messages("user", clean(turn["prompt"], root)),
@@ -121,6 +149,7 @@ def send(sdk, turn, run, root):
             span.finish(end_timestamp=at(state["time"]["end"]))
     put(tx, common | {"gen_ai.operation.name": "invoke_agent", "factory.denied_calls": denied,
                       "gen_ai.input.messages": messages("user", clean(turn["prompt"], root))})
+    tx.set_data("factory.max_denial_streak", max(streaks, default=0))
     tx.set_tag("factory.run", run)
     tx.set_tag("agent", turn["agent"])
     tx.finish(end_timestamp=at(end))

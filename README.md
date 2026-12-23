@@ -52,6 +52,33 @@ Those 80 chat spans add up to 869.478 seconds. The original 944.160 seconds meas
 
 Run `python3 audit.py` on [the 1,515 anonymous requests](data/requests.csv). Each row represents one completed model step, even when it called several tools. The replay above counts individual shell calls. The audit includes all tools and excludes mixed outcomes from the denied group. To regenerate from local OpenCode snapshots, run `python3 audit.py run3.db run5.db run6.db run7.db run8.db > requests.csv`. The first column uses the filename stem.
 
+## How many denials were consecutive?
+
+Run 5's Builder asked for the same wrapped check **39 times across eight turns**. The longest streak was five. The distinction matters if you want to spot a stuck agent while a job is in progress. A rule waiting for six identical refusals in one turn would have missed every case here.
+
+Run `python3 audit.py --streaks` on the [anonymous sequence data](data/streaks.csv). Look for `run5 command 4`. Reading the rows in turn and step order gives these streak lengths:
+
+```text
+5   1 + 4   5   5   5   5   5   4
+```
+
+Turn 10 contains one attempt at step 3, a different step at 4, then four attempts at steps 5 through 8. The 39 requests used 5,299,296 input tokens, including 5,287,616 cache reads. Their chat spans totaled 88.855 seconds.
+
+Across the five snapshots, I counted each streak once at each threshold it reached.
+
+| Consecutive denials | Streaks reaching this count | Same command denied again immediately | Further requests in those streaks |
+|---:|---:|---:|---:|
+| 2 | 23 | 19 | 51 |
+| 3 | 19 | 18 | 32 |
+| 4 | 18 | 14 | 14 |
+| 5 | 14 | 0 | 0 |
+
+I would inspect the third denial. The 32 later requests used 4,668,054 input tokens, including 4,650,976 cache reads. This is a retrospective count on these runs. No job was interrupted and no saving was measured.
+
+New exports record `factory.denial_streak` on each chat span and `factory.max_denial_streak` on each turn. The count starts at one for a single denied Bash call. It grows only if the next completed model step in that turn has exactly one tool call and the identical command is denied again. Other steps reset it. The exporter compares full commands before shortening them for display. With `--follow`, the newest turn still waits for the next turn before export.
+
+To reproduce the CSV, run `python3 audit.py --streaks run3.db run5.db run6.db run7.db run8.db > streaks.csv`. The filename stem identifies the run. Command numbers restart in each run. Only single denied Bash calls appear, with the original step numbers so gaps stay visible. The CSV contains no command text, prompts or session IDs.
+
 ## Check it
 
 ```sh
