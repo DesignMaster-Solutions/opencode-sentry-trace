@@ -30,7 +30,7 @@ It removes: `cd <project folder> &&` in front, and `2>&1`, `| head -N`, `| tail 
 
 V2 splits a compound command and checks each part, so `cd <project folder> && sh check.sh 1` now runs on its own. The other wrappings are still denied when the policy allows only `sh check.sh 1`:
 
-| The agent writes | V2 2.6.1 | with the plugin |
+| The agent writes | V2 (2.6.1 and 2.6.7) | with the plugin |
 |---|---|---|
 | `cd <job> && sh check.sh 1` | runs | runs |
 | `sh check.sh 1 2>&1` | denied | runs |
@@ -39,6 +39,19 @@ V2 splits a compound command and checks each part, so `cd <project folder> && sh
 | `sh check.sh 1; rm -rf .` | denied | denied |
 
 All 66 real denials the plugin rescues on V1 are still denied on V2 without it, under the policy each agent had, and none with it. The commands were replayed in a scratch job with a stub `check.sh`. V2 also tells the model less: `Permission denied: shell`, with no rule listed.
+
+### Can the policy do it without a plugin?
+
+A maintainer [answered in the upstream issue](https://github.com/anomalyco/opencode/issues/72169) that keeping `2>&1` in the matched string is intentional, and gave two ways out: allow `sh check.sh 1 2>&1` explicitly, or normalize the command in an `execute.before` plugin, as this one does. I replayed the 66 denials on V2 2.6.7 with the first one:
+
+| Policy | Of the 66, now run |
+|---|---:|
+| as it was | 0 |
+| plus each allowed command with `2>&1` | 0 |
+| plus `head *`, `tail *` and `echo *` too | 66 |
+| as it was, with the plugin | 66 |
+
+None of the 66 was only a redirect: each one also had a pipe or an `echo`. The rules that cover those work, and they allow more than the pipe: with `head *`, `head -5 check.sh` runs too, so the agent can read files with it. If that is fine in your setup, use the rules and skip the plugin.
 
 ## What it does not fix
 
@@ -88,6 +101,6 @@ node test/live.mjs                         # real OpenCode V1, scripted model, w
 node test/live-v2.mjs <opencode binary>    # the same on OpenCode V2, plus the 66 rescued denials
 ```
 
-Tested on December 17 with OpenCode 1.18.30 and 1.19.6 (V1) and 2.6.1 (V2, `@opencode/cli`). Each test prints the version it ran. `data/denied.json` comes from five runs of [dark-factory](https://github.com/DesignMaster-Solutions/dark-factory); `denied.py` wrote it and the parent folder names were then shortened.
+Tested on December 17 with OpenCode 1.18.30 and 1.19.6 (V1) and 2.6.1 (V2, `@opencode/cli`), and on December 24 with V2 2.6.7. Each test prints the version it ran. `data/denied.json` comes from five runs of [dark-factory](https://github.com/DesignMaster-Solutions/dark-factory); `denied.py` wrote it and the parent folder names were then shortened.
 
 MIT.

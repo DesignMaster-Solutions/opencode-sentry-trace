@@ -69,14 +69,24 @@ const cases = [
   ["sh check.sh 1; rm -rf .", [], false, false],
 ]
 for (const [spelling, extra, bare, fixed] of cases) {
-  const told = [await ask(spelling, ["sh check.sh 1", ...extra], false), await ask(spelling, ["sh check.sh 1", ...extra], true)]
+  const told = await Promise.all([false, true].map((plugin) => ask(spelling, ["sh check.sh 1", ...extra], plugin)))
   const ran = told.map((t) => /THE CHECK RAN/.test(t))
   console.log(ran.map((r) => (r ? "ran   " : "denied")).join(" -> "), "|", spelling, extra.length ? `(also allowed: ${extra})` : "")
   for (const t of told) if (!/THE CHECK RAN/.test(t)) assert.match(t, /permission.rejected/)
   assert.deepEqual(ran, [bare, fixed], told.join("\n"))
 }
 
-// The real denials the plugin rescues on V1: how many does V2 still deny on its own, and with the plugin?
+// The route the maintainers suggest in #72169: no plugin, spell the redirect out in the policy.
+const redirect = (allow) => [...allow, ...allow.map((r) => `${r} 2>&1`)]
+const pipes = (allow) => [...redirect(allow), "head *", "tail *", "echo *"]
+{
+  // `head *` is there for the pipe, but it is a rule like any other: the agent can now read a file with it
+  const ran = await Promise.all([redirect, pipes].map(async (f) => /THE CHECK RAN/.test(await ask("head -5 check.sh", f(["sh check.sh 1"]), false))))
+  console.log("head -5 check.sh:", ran.map((r) => (r ? "ran" : "denied")).join(" -> "), "(redirect rule -> redirect and pipe rules)")
+  assert.deepEqual(ran, [false, true])
+}
+
+// The real denials the plugin rescues on V1: how many does V2 still deny on its own, with the plugin, and with explicit rules?
 const { literals, plain } = PlainSpelling
 const rescued = new Map()
 for (const r of JSON.parse(readFileSync(new URL("../data/denied.json", import.meta.url)))) {
@@ -85,14 +95,17 @@ for (const r of JSON.parse(readFileSync(new URL("../data/denied.json", import.me
   const seen = rescued.get(r.command) ?? { n: 0, tokens: 0, allow }
   seen.n++, (seen.tokens += r.input_tokens), rescued.set(r.command, seen)
 }
-const total = { calls: 0, deniedBare: 0, tokensBare: 0, deniedWithPlugin: 0 }
+const total = { calls: 0, deniedBare: 0, tokensBare: 0, deniedWithPlugin: 0, deniedWithRedirectRule: 0, deniedWithPipeRules: 0 }
 for (const [command, { n, tokens, allow }] of rescued) {
   const spelling = command.replaceAll("/job", "$JOB")
-  const [bare, fixed] = [await ask(spelling, allow, false), await ask(spelling, allow, true)].map((t) => /permission.rejected/.test(t))
-  console.log(bare ? "denied" : "ran   ", "->", fixed ? "denied" : "ran   ", "|", n, "x", spelling)
+  const told = await Promise.all([ask(spelling, allow, false), ask(spelling, allow, true), ask(spelling, redirect(allow), false), ask(spelling, pipes(allow), false)])
+  const [bare, fixed, one, all] = told.map((t) => /permission.rejected/.test(t))
+  console.log([bare, fixed, one, all].map((d) => (d ? "denied" : "ran   ")).join(" "), "|", n, "x", spelling)
   total.calls += n
   if (bare) (total.deniedBare += n), (total.tokensBare += tokens)
   if (fixed) total.deniedWithPlugin += n
+  if (one) total.deniedWithRedirectRule += n
+  if (all) total.deniedWithPipeRules += n
 }
 console.log(total)
 assert.equal(total.deniedWithPlugin, 0)
